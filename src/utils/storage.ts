@@ -3,6 +3,7 @@ import { DiscoveredEndingRecord } from '../types/game';
 const ENDINGS_STORAGE_KEY = 'terdampar_discovered_endings_v1';
 const BEST_DAY_STORAGE_KEY = 'terdampar_best_day_v1';
 const MUTE_STORAGE_KEY = 'terdampar_muted_v1';
+const PLAYER_NAME_STORAGE_KEY = 'terdampar_player_name_v1';
 
 export function loadDiscoveredEndings(): Record<string, DiscoveredEndingRecord> {
   try {
@@ -55,21 +56,23 @@ export function loadBestDay(): number {
   try {
     const raw = localStorage.getItem(BEST_DAY_STORAGE_KEY);
     const num = raw ? parseInt(raw, 10) : 0;
-    return Number.isFinite(num) ? num : 0;
+    return Number.isFinite(num) && num >= 0 ? num : 0;
   } catch {
     return 0;
   }
 }
 
-export function saveBestDay(day: number): number {
+export function saveBestDay(day: number): { bestDay: number; isNewBest: boolean } {
   const prev = loadBestDay();
-  const next = Math.max(prev, day);
+  const safeDay = Number.isFinite(day) ? Math.max(0, Math.floor(day)) : 0;
+  const isNewBest = safeDay > prev;
+  const next = isNewBest ? safeDay : prev;
   try {
     localStorage.setItem(BEST_DAY_STORAGE_KEY, String(next));
   } catch {
     // Ignore
   }
-  return next;
+  return { bestDay: next, isNewBest };
 }
 
 export function loadMutedPreference(): boolean {
@@ -83,6 +86,25 @@ export function loadMutedPreference(): boolean {
 export function saveMutedPreference(muted: boolean): void {
   try {
     localStorage.setItem(MUTE_STORAGE_KEY, String(muted));
+  } catch {
+    // Ignore
+  }
+}
+
+export function loadPlayerName(): string {
+  try {
+    return (localStorage.getItem(PLAYER_NAME_STORAGE_KEY) || '').slice(0, 24);
+  } catch {
+    return '';
+  }
+}
+
+export function savePlayerName(name: string): void {
+  try {
+    const clean = name.trim().slice(0, 24);
+    if (clean) {
+      localStorage.setItem(PLAYER_NAME_STORAGE_KEY, clean);
+    }
   } catch {
     // Ignore
   }

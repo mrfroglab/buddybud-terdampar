@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { BookOpen, Lock, Skull, Trash2, Trophy, X } from 'lucide-react';
 import { ENDINGS } from '../data/endings';
 import { DiscoveredEndingRecord } from '../types/game';
@@ -8,6 +8,7 @@ interface EncyclopediaModalProps {
   isOpen: boolean;
   onClose: () => void;
   discoveredEndings: Record<string, DiscoveredEndingRecord>;
+  bestDay: number;
   onResetCollection: () => void;
 }
 
@@ -17,10 +18,22 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
   isOpen,
   onClose,
   discoveredEndings,
+  bestDay,
   onResetCollection,
 }) => {
   const [filter, setFilter] = useState<FilterTab>('all');
   const [confirmReset, setConfirmReset] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -39,6 +52,9 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="ensiklopedia-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className="w-full max-w-md max-h-[88dvh] flex flex-col bg-amber-50 border-4 border-slate-900 rounded-2xl shadow-[8px_8px_0px_0px_rgba(15,23,42,1)] overflow-hidden animate-card-pop-in">
         {/* Modal Header */}
@@ -67,6 +83,12 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
               {unlockedCount} / {totalCount} ({progressPct}%)
             </span>
           </div>
+          {bestDay > 0 && (
+            <div className="text-[11px] font-bold text-slate-600 flex items-center justify-between">
+              <span>Rekor bertahan terbaik</span>
+              <span className="font-mono text-slate-900 tabular-nums">Hari {bestDay}/15</span>
+            </div>
+          )}
           <div className="w-full h-3 bg-slate-100 border-2 border-slate-900 rounded-md overflow-hidden">
             <div
               className="h-full bg-emerald-400 transition-all duration-300"

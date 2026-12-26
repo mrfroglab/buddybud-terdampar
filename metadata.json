@@ -2,5 +2,5 @@
   "name": "TERDAMPAR: Edisi Semester Akhir",
   "description": "Game survival komedi card-swipe ala Reigns: Laptop 15%, Boba Setengah, Skripsi Belum Kelar. Bertahan hidup 15 hari di pulau kosong sampai Tim SAR datang!",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }

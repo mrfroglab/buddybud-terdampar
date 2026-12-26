@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect x="12" y="12" width="488" height="488" rx="96" fill="#38bdf8" stroke="#0f172a" stroke-width="24"/>
+  <path d="M24 344 Q138 302 256 344 T488 344 L488 404 A84 84 0 0 1 404 488 L108 488 A84 84 0 0 1 24 404 Z" fill="#fcd34d" stroke="#0f172a" stroke-width="18" stroke-linejoin="round"/>
+  <circle cx="386" cy="116" r="46" fill="#fbbf24" stroke="#0f172a" stroke-width="16"/>
+  <path d="M114 218 Q62 150 96 108 Q144 134 150 198 Z" fill="#34d399" stroke="#0f172a" stroke-width="14" stroke-linejoin="round"/>
+  <path d="M138 206 Q80 186 58 142 Q112 126 154 188 Z" fill="#10b981" stroke="#0f172a" stroke-width="12" stroke-linejoin="round"/>
+  <rect x="116" y="158" width="280" height="174" rx="22" fill="#0f172a"/>
+  <rect x="108" y="150" width="280" height="174" rx="22" fill="#ffffff" stroke="#0f172a" stroke-width="18"/>
+  <rect x="136" y="178" width="224" height="108" rx="10" fill="#0f172a"/>
+  <rect x="164" y="206" width="154" height="52" rx="8" fill="none" stroke="#fde047" stroke-width="10"/>
+  <rect x="318" y="220" width="14" height="24" rx="3" fill="#fde047"/>
+  <rect x="176" y="218" width="32" height="28" rx="3" fill="#f43f5e"/>
+  <text x="260" y="244" font-family="monospace" font-size="38" font-weight="900" fill="#fde047" text-anchor="middle">15%</text>
+  <rect x="82" y="324" width="336" height="30" rx="13" fill="#0f172a"/>
+  <rect x="76" y="318" width="336" height="30" rx="13" fill="#e2e8f0" stroke="#0f172a" stroke-width="14"/>
+  <rect x="168" y="394" width="176" height="56" rx="14" fill="#f43f5e" stroke="#0f172a" stroke-width="12"/>
+  <text x="256" y="434" font-family="sans-serif" font-size="34" font-weight="900" fill="#ffffff" text-anchor="middle" letter-spacing="4">SOS</text>
+</svg>

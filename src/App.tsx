@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { buildShuffledDeck, getMilestoneCard } from './data/cards';
 import { checkGameOverEnding, resolveVictoryEnding } from './data/endings';
+import { trackPlay } from './utils/hub';
 import { EMERGENCY_ITEMS, MAJORS } from './data/majorsAndItems';
 import {
   DiscoveredEndingRecord,
@@ -86,6 +87,7 @@ export default function App() {
   // Ending & collection persistence
   const [activeEnding, setActiveEnding] = useState<Ending | null>(null);
   const [isNewEnding, setIsNewEnding] = useState<boolean>(false);
+  const [isNewBest, setIsNewBest] = useState<boolean>(false);
   const [discoveredEndings, setDiscoveredEndings] = useState<Record<string, DiscoveredEndingRecord>>(() =>
     loadDiscoveredEndings()
   );
@@ -160,6 +162,7 @@ export default function App() {
     (majorToUse: Major) => {
       clearPendingTimer();
       soundEngine.playPop();
+      trackPlay();
 
       const freshDeck = buildShuffledDeck();
       const first = resolveCardForTurn(1, freshDeck, 0);
@@ -179,6 +182,7 @@ export default function App() {
       setLastDeltas(null);
       setActiveEnding(null);
       setIsNewEnding(false);
+      setIsNewBest(false);
       setScreen('PLAYING');
     },
     [clearPendingTimer, resolveCardForTurn]
@@ -186,14 +190,22 @@ export default function App() {
 
   const triggerEnding = useCallback((ending: Ending, survivedDays: number) => {
     const { records, isNew } = recordDiscoveredEnding(ending.id);
+    const { bestDay: updatedBest, isNewBest: gotNewBest } = saveBestDay(survivedDays);
     setDiscoveredEndings(records);
     setIsNewEnding(isNew);
+    setIsNewBest(gotNewBest);
     setActiveEnding(ending);
-    setBestDay(saveBestDay(survivedDays));
+    setBestDay(updatedBest);
     setIsTransitioning(false);
     setExternalExitDir(null);
     setPreviewDir(null);
     setScreen('ENDING');
+
+    try {
+      navigator.vibrate?.(ending.category === 'win' ? 20 : 40);
+    } catch {
+      // Abaikan jika browser tidak mendukung getaran
+    }
 
     if (ending.category === 'win') {
       soundEngine.playVictory();
@@ -562,6 +574,8 @@ export default function App() {
             <EndingScreen
               ending={activeEnding}
               isNewEnding={isNewEnding}
+              isNewBest={isNewBest}
+              bestDay={bestDay}
               daysSurvived={activeEnding.category === 'win' ? 15 : currentDay}
               major={selectedMajor}
               finalStats={stats}
@@ -578,6 +592,41 @@ export default function App() {
             />
           )}
         </main>
+
+        <footer
+          className={`mt-2 pt-3 pb-4 border-t-2 text-center space-y-2 transition-colors ${
+            isNight ? 'border-white/20' : 'border-slate-900/15'
+          }`}
+        >
+          {screen !== 'ENDING' && (
+            <div className="flex items-center justify-center gap-2 flex-wrap">
+              <a
+                href="https://buddybud.hallojanu.me"
+                className="inline-flex items-center gap-1 bg-white/95 hover:bg-white text-slate-900 font-display text-[11px] font-extrabold px-2.5 py-1 border-2 border-slate-900 rounded-lg shadow-[2px_2px_0px_0px_rgba(15,23,42,1)] transition-all"
+              >
+                Kembali ke Buddybud
+              </a>
+              <a
+                href="https://buddybud.hallojanu.me/?vote=terdampar"
+                className="inline-flex items-center gap-1 bg-rose-300 hover:bg-rose-200 text-slate-900 font-display text-[11px] font-extrabold px-2.5 py-1 border-2 border-slate-900 rounded-lg shadow-[2px_2px_0px_0px_rgba(15,23,42,1)] transition-all"
+              >
+                Vote game ini
+              </a>
+            </div>
+          )}
+          <p className={`text-[11px] font-bold ${isNight ? 'text-slate-100/90' : 'text-slate-800/85'}`}>
+            Karya asli{' '}
+            <a
+              href="https://github.com/meycanabilavd-svg/meyccarcade"
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`underline decoration-2 ${isNight ? 'hover:text-amber-300' : 'hover:text-slate-950'}`}
+            >
+              Meyca (meyccarcade)
+            </a>
+            {' · '}Tim GSA Buddybud
+          </p>
+        </footer>
       </div>
 
       {/* Ensiklopedia Nasib Gallery Modal */}
@@ -588,6 +637,7 @@ export default function App() {
           setIsEncyclopediaOpen(false);
         }}
         discoveredEndings={discoveredEndings}
+        bestDay={bestDay}
         onResetCollection={() => {
           soundEngine.playPop();
           setDiscoveredEndings(clearDiscoveredEndings());

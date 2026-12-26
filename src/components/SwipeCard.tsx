@@ -12,8 +12,20 @@ interface SwipeCardProps {
   onCommitChoice: (dir: 'left' | 'right') => void;
 }
 
-const SWIPE_COMMIT_THRESHOLD = 80;
-const PREVIEW_THRESHOLD = 16;
+const SWIPE_COMMIT_THRESHOLD = 72;
+const FLICK_DISTANCE_THRESHOLD = 44;
+const FLICK_VELOCITY_THRESHOLD = 0.45; // px per ms
+const PREVIEW_THRESHOLD = 14;
+
+function triggerHaptic(ms = 12): void {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(ms);
+    }
+  } catch {
+    // Abaikan jika browser tidak mendukung getaran
+  }
+}
 
 export const SwipeCard: React.FC<SwipeCardProps> = ({
   card,
@@ -29,7 +41,9 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
   const [hoveredDir, setHoveredDir] = useState<'left' | 'right' | null>(null);
   const [localExitDir, setLocalExitDir] = useState<'left' | 'right' | null>(null);
 
-  const pointerStartRef = useRef<{ x: number; y: number; id: number } | null>(null);
+  const pointerStartRef = useRef<{ x: number; y: number; id: number; time: number } | null>(null);
+  const dragXRef = useRef(0);
+  const committedRef = useRef(false);
 
   // Reset drag state when a new card mounts
   useEffect(() => {
@@ -39,6 +53,8 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
     setHoveredDir(null);
     setLocalExitDir(null);
     pointerStartRef.current = null;
+    dragXRef.current = 0;
+    committedRef.current = false;
   }, [card.id]);
 
   const activeExitDir = externalExitDir || localExitDir;
@@ -61,45 +77,84 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
     onPreviewDirection(effectivePreviewDir);
   }, [effectivePreviewDir, activeExitDir, isLocked, onPreviewDirection]);
 
+  const resetDrag = () => {
+    pointerStartRef.current = null;
+    dragXRef.current = 0;
+    setIsDragging(false);
+    setDragX(0);
+    setDragY(0);
+  };
+
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (isLocked || activeExitDir) return;
-    // Only primary mouse button or touch
+    if (isLocked || activeExitDir || committedRef.current) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    pointerStartRef.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
+
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Abaikan jika pointer capture gagal
+    }
+    pointerStartRef.current = {
+      x: e.clientX,
+      y: e.clientY,
+      id: e.pointerId,
+      time: performance.now(),
+    };
+    dragXRef.current = 0;
     setIsDragging(true);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isDragging || !pointerStartRef.current || pointerStartRef.current.id !== e.pointerId) {
+    const start = pointerStartRef.current;
+    if (!start || start.id !== e.pointerId || committedRef.current) {
       return;
     }
-    const dx = e.clientX - pointerStartRef.current.x;
-    const dy = (e.clientY - pointerStartRef.current.y) * 0.22;
+    const dx = e.clientX - start.x;
+    const rawDy = e.clientY - start.y;
+    const dy = Math.max(-28, Math.min(28, rawDy * 0.2));
+    dragXRef.current = dx;
     setDragX(dx);
     setDragY(dy);
   };
 
-  const finishDrag = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isDragging || !pointerStartRef.current || pointerStartRef.current.id !== e.pointerId) {
+  const finishDrag = (e: React.PointerEvent<HTMLDivElement>, cancelled = false) => {
+    const start = pointerStartRef.current;
+    if (!start || start.id !== e.pointerId) {
       return;
     }
+
     try {
-      e.currentTarget.releasePointerCapture(e.pointerId);
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
     } catch {
-      // Ignore if pointer already released
+      // Abaikan jika pointer sudah terlepas
     }
 
-    const finalDx = dragX;
+    if (cancelled || committedRef.current) {
+      resetDrag();
+      return;
+    }
+
+    const finalDx = dragXRef.current;
+    const elapsed = Math.max(16, performance.now() - start.time);
+    const velocityX = finalDx / elapsed;
+
     pointerStartRef.current = null;
+    dragXRef.current = 0;
     setIsDragging(false);
 
-    if (finalDx <= -SWIPE_COMMIT_THRESHOLD) {
-      setLocalExitDir('left');
-      onCommitChoice('left');
-    } else if (finalDx >= SWIPE_COMMIT_THRESHOLD) {
-      setLocalExitDir('right');
-      onCommitChoice('right');
+    const passedDistance = Math.abs(finalDx) >= SWIPE_COMMIT_THRESHOLD;
+    const passedFlick =
+      Math.abs(finalDx) >= FLICK_DISTANCE_THRESHOLD &&
+      Math.abs(velocityX) >= FLICK_VELOCITY_THRESHOLD;
+
+    if (passedDistance || passedFlick) {
+      const dir: 'left' | 'right' = finalDx < 0 ? 'left' : 'right';
+      committedRef.current = true;
+      triggerHaptic(12);
+      setLocalExitDir(dir);
+      onCommitChoice(dir);
     } else {
       setDragX(0);
       setDragY(0);
@@ -107,7 +162,9 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
   };
 
   const triggerButtonChoice = (dir: 'left' | 'right') => {
-    if (isLocked || activeExitDir) return;
+    if (isLocked || activeExitDir || committedRef.current) return;
+    committedRef.current = true;
+    triggerHaptic(10);
     setLocalExitDir(dir);
     onCommitChoice(dir);
   };
@@ -115,18 +172,18 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
   // Compute card transform & stamp opacity
   let translateX = dragX;
   let translateY = dragY;
-  let rotation = dragX * 0.06;
+  let rotation = Math.max(-18, Math.min(18, dragX * 0.065));
   let cardOpacity = 1;
 
   if (activeExitDir === 'left') {
-    translateX = -420;
-    translateY = 24;
-    rotation = -22;
+    translateX = -440;
+    translateY = 26;
+    rotation = -24;
     cardOpacity = 0;
   } else if (activeExitDir === 'right') {
-    translateX = 420;
-    translateY = 24;
-    rotation = 22;
+    translateX = 440;
+    translateY = 26;
+    rotation = 24;
     cardOpacity = 0;
   } else if (!isDragging && hoveredDir === 'left') {
     translateX = -10;
@@ -154,11 +211,16 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
       ? card.right
       : null;
 
+  // Kartu tumpukan belakang bereaksi lembut saat kartu depan digeser
+  const stackLift = activeExitDir ? 1 : dragStrength;
+  const stackScale = 0.96 + stackLift * 0.04;
+  const stackRotate = -1.5 + stackLift * 1.5;
+
   return (
-    <div className="flex flex-col gap-3 w-full">
+    <div className="flex flex-col gap-2.5 sm:gap-3 w-full">
       {/* Turn 1 One-Bar Tutorial */}
       {isFirstTurn && (
-        <div className="flex items-center gap-2 bg-amber-100 border-3 border-slate-900 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 shadow-[3px_3px_0px_0px_rgba(15,23,42,1)]">
+        <div className="flex items-center gap-2 bg-amber-100 border-3 border-slate-900 rounded-xl px-3 py-2 text-[11px] sm:text-xs font-semibold text-slate-900 shadow-[3px_3px_0px_0px_rgba(15,23,42,1)]">
           <Info className="w-4 h-4 shrink-0 text-slate-900" />
           <span className="leading-snug">
             Geser kartu kiri/kanan, tekan tombol, atau panah keyboard. <strong>Titik di atas ikon</strong> = stat yang berubah (titik besar = efek kuat!).
@@ -167,11 +229,15 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
       )}
 
       {/* Card Stack Visual Wrapper */}
-      <div className="relative pt-1 pb-2">
+      <div className="relative pt-1 pb-2 overflow-visible">
         {/* Stacked shadow deck card underneath for tactile depth */}
         <div
           aria-hidden="true"
-          className="absolute inset-x-3 top-3 bottom-0 bg-amber-100 border-4 border-slate-900 rounded-2xl shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] -rotate-1 pointer-events-none"
+          style={{
+            transform: `scale(${stackScale}) rotate(${stackRotate}deg)`,
+            transition: isDragging ? 'none' : 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1)',
+          }}
+          className="absolute inset-x-3 top-3 bottom-0 bg-amber-100 border-4 border-slate-900 rounded-2xl shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] pointer-events-none"
         />
 
         {/* Draggable Main Event Card */}
@@ -179,24 +245,31 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
           key={card.id}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
-          onPointerUp={finishDrag}
-          onPointerCancel={finishDrag}
+          onPointerUp={(e) => finishDrag(e, false)}
+          onPointerCancel={(e) => finishDrag(e, true)}
+          onLostPointerCapture={() => {
+            if (!committedRef.current && pointerStartRef.current) {
+              resetDrag();
+            }
+          }}
+          onDragStart={(e) => e.preventDefault()}
           style={{
             transform: `translate3d(${translateX}px, ${translateY}px, 0) rotate(${rotation}deg)`,
             opacity: cardOpacity,
+            willChange: isDragging || activeExitDir ? 'transform, opacity' : 'auto',
             transition: isDragging
               ? 'none'
-              : 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1), opacity 200ms ease-out',
+              : 'transform 240ms cubic-bezier(0.16, 1, 0.3, 1), opacity 200ms ease-out',
           }}
-          className={`relative z-10 select-none touch-none bg-white border-4 border-slate-900 rounded-2xl shadow-[6px_6px_0px_0px_rgba(15,23,42,1)] overflow-hidden animate-card-pop-in ${
+          className={`relative z-10 swipe-surface bg-white border-4 border-slate-900 rounded-2xl shadow-[6px_6px_0px_0px_rgba(15,23,42,1)] overflow-hidden animate-card-pop-in ${
             isDragging ? 'cursor-grabbing' : 'cursor-grab'
           }`}
         >
           {/* Card Artwork Frame */}
           <div
-            className={`relative h-44 sm:h-48 ${card.accentBg} comic-card-dots border-b-4 border-slate-900 flex items-center justify-center p-2 overflow-hidden`}
+            className={`relative h-40 sm:h-48 ${card.accentBg} comic-card-dots border-b-4 border-slate-900 flex items-center justify-center p-2 overflow-hidden`}
           >
-            <CharacterIllustration id={card.illustration} className="w-full h-full max-w-[240px]" />
+            <CharacterIllustration id={card.illustration} className="w-full h-full max-w-[230px]" />
 
             {/* Character Nameplate */}
             <div className="absolute bottom-2 left-2.5 bg-white border-2 border-slate-900 rounded-lg px-2.5 py-0.5 shadow-[2px_2px_0px_0px_rgba(15,23,42,1)]">
@@ -242,8 +315,8 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
           </div>
 
           {/* Narrative Text Area */}
-          <div className="p-4 bg-white min-h-[108px] flex items-center justify-center">
-            <p className="text-[15px] sm:text-base font-bold text-slate-900 leading-snug text-center text-balance">
+          <div className="px-3.5 py-3 sm:p-4 bg-white min-h-[96px] sm:min-h-[108px] flex items-center justify-center">
+            <p className="text-[14px] sm:text-base font-bold text-slate-900 leading-snug text-center text-balance">
               {card.text}
             </p>
           </div>
@@ -260,7 +333,7 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
           onFocus={() => setHoveredDir('left')}
           onBlur={() => setHoveredDir((prev) => (prev === 'left' ? null : prev))}
           onClick={() => triggerButtonChoice('left')}
-          className="group flex flex-col justify-between text-left bg-rose-100 hover:bg-rose-200 disabled:opacity-60 border-4 border-slate-900 rounded-xl p-2.5 shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] active:translate-x-1 active:translate-y-1 active:shadow-[1px_1px_0px_0px_rgba(15,23,42,1)] transition-all duration-100 cursor-pointer focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-300 min-h-[78px]"
+          className="group flex flex-col justify-between text-left bg-rose-100 hover:bg-rose-200 disabled:opacity-60 border-4 border-slate-900 rounded-xl p-2.5 shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] active:translate-x-1 active:translate-y-1 active:shadow-[1px_1px_0px_0px_rgba(15,23,42,1)] transition-all duration-100 cursor-pointer select-none focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-300 min-h-[72px] sm:min-h-[78px]"
         >
           <span className="flex items-center gap-1 font-display text-[11px] font-extrabold text-rose-900">
             <ArrowLeft className="w-3.5 h-3.5 shrink-0 stroke-[3]" />
@@ -279,7 +352,7 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
           onFocus={() => setHoveredDir('right')}
           onBlur={() => setHoveredDir((prev) => (prev === 'right' ? null : prev))}
           onClick={() => triggerButtonChoice('right')}
-          className="group flex flex-col justify-between text-right bg-emerald-100 hover:bg-emerald-200 disabled:opacity-60 border-4 border-slate-900 rounded-xl p-2.5 shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] active:translate-x-1 active:translate-y-1 active:shadow-[1px_1px_0px_0px_rgba(15,23,42,1)] transition-all duration-100 cursor-pointer focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-300 min-h-[78px]"
+          className="group flex flex-col justify-between text-right bg-emerald-100 hover:bg-emerald-200 disabled:opacity-60 border-4 border-slate-900 rounded-xl p-2.5 shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] active:translate-x-1 active:translate-y-1 active:shadow-[1px_1px_0px_0px_rgba(15,23,42,1)] transition-all duration-100 cursor-pointer select-none focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-300 min-h-[72px] sm:min-h-[78px]"
         >
           <span className="flex items-center justify-end gap-1 font-display text-[11px] font-extrabold text-emerald-950">
             <span>GESER KANAN</span>

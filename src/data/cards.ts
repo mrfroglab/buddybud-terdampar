@@ -132,7 +132,7 @@ export const EVENT_CARDS: EventCard[] = [
     characterName: 'Laptop Sakaratul',
     illustration: 'laptop_ngebul',
     accentBg: 'bg-slate-200',
-    text: 'Laptop tiba-tiba nyala sendiri dan nampilin layar biru: "Windows Update 0% — Don\'t turn off your PC".',
+    text: 'Laptop tiba-tiba nyala sendiri dan nampilin layar biru: "Windows Update 0%: Don\'t turn off your PC".',
     left: {
       label: 'Tungguin sampai kelar dengan sabar',
       shortStamp: 'TUNGGUIN!',
